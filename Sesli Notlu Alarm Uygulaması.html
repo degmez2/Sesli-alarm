@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesli Notlu Alarm Uygulaması</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.97); opacity: 0.7; }
+      50% { transform: scale(1.04); opacity: 0.25; }
+      100% { transform: scale(0.97); opacity: 0.7; }
+    }
+    .animate-ring-pulse {
+      animation: pulseRing 1.5s infinite ease-in-out;
+    }
+
+    @keyframes waveBar {
+      0%, 100% { height: 6px; }
+      50% { height: 24px; }
+    }
+    .wave-bar {
+      animation: waveBar 0.6s infinite ease-in-out;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 overflow-x-hidden">
+
+  <!-- Üst İpucu Çubuğu -->
+  <div class="max-w-md w-full mb-3 px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="inline-block w-2 h-2 rounded-full bg-orange-400 animate-pulse"></span>
+      <span><strong>İpucu:</strong> Çalarken yan tuşlar veya <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">↑</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">↓</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">P</kbd> 5 dk erteler.</span>
+    </div>
+  </div>
+
+  <!-- Telefon Gövdesi + Yan Fiziksel Tuşlar -->
+  <div class="relative flex items-center justify-center w-full max-w-[435px]">
+
+    <!-- Sol Fiziksel Tuşlar: Ses + ve Ses - -->
+    <div class="flex flex-col gap-3 -mr-1 z-20">
+      <button
+        id="hwVolUp"
+        type="button"
+        title="Ses Artırma Tuşu (Çalarken 5 Dk Erteler)"
+        class="hw-side-btn group relative flex items-center justify-center w-9 sm:w-10 h-14 rounded-l-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-r-0 border-slate-600 shadow-lg transition cursor-pointer"
+      >
+        <span class="text-base font-bold text-slate-200">+</span>
+        <span class="hidden sm:block absolute right-full mr-2 px-2 py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition pointer-events-none border border-slate-700">
+          Ses + (5 Dk Ertele)
+        </span>
+      </button>
+
+      <button
+        id="hwVolDown"
+        type="button"
+        title="Ses Kısma Tuşu (Çalarken 5 Dk Erteler)"
+        class="hw-side-btn group relative flex items-center justify-center w-9 sm:w-10 h-14 rounded-l-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-r-0 border-slate-600 shadow-lg transition cursor-pointer"
+      >
+        <span class="text-base font-bold text-slate-200">−</span>
+        <span class="hidden sm:block absolute right-full mr-2 px-2 py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition pointer-events-none border border-slate-700">
+          Ses − (5 Dk Ertele)
+        </span>
+      </button>
+    </div>
+
+    <!-- Akıllı Telefon Çerçevesi -->
+    <div class="relative w-full max-w-[365px] h-[755px] max-h-[88vh] bg-slate-900 rounded-[2.6rem] border-[6px] border-slate-800 shadow-2xl shadow-black/85 overflow-hidden flex flex-col">
+
+      <!-- Durum Çubuğu -->
+      <div class="px-6 pt-3 pb-2 flex items-center justify-between text-xs font-medium text-slate-400 bg-slate-900/95 z-10">
+        <span id="statusClock" class="font-semibold text-slate-300 tabular-nums">10:33</span>
+        <div class="w-20 h-4 bg-slate-950 rounded-full border border-slate-800/80"></div>
+        <div class="flex items-center gap-1.5">
+          <span>5G</span>
+          <div class="w-5 h-2.5 border border-slate-400 rounded-sm p-0.5 flex items-center">
+            <div class="w-full h-full bg-emerald-400 rounded-[1px]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bildirim Kutusu (Toast) -->
+      <div id="toastBox" class="pointer-events-none absolute top-12 left-4 right-4 z-50 transition-all duration-300 opacity-0 -translate-y-2">
+        <div id="toastContent" class="px-4 py-2.5 rounded-2xl bg-slate-800/95 border border-slate-700 text-xs font-medium text-slate-100 shadow-xl text-center backdrop-blur-md">
+          Bildirim
+        </div>
+      </div>
+
+      <!-- ==================== 1. EKRAN: ALARM KURULUMU ==================== -->
+      <div id="setupScreen" class="flex-1 flex flex-col justify-between p-5 overflow-y-auto">
+        <div>
+          <!-- Başlık ve Canlı Saat -->
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h1 class="text-lg font-extrabold tracking-tight text-white">Sesli Notlu Alarm</h1>
+              <p class="text-[11px] text-slate-400">Redmi Mi (Remix) + Sesli Not</p>
+            </div>
+            <div class="px-3 py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-right">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Şu An</div>
+              <div id="setupLiveDigitalClock" class="text-sm font-extrabold text-orange-400 tabular-nums">10:33:00</div>
+            </div>
+          </div>
+
+          <!-- Saat ve Dakika Seçici -->
+          <div class="bg-slate-800/70 border border-slate-700/70 rounded-3xl p-3.5 mb-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Alarm Saati</span>
+              <button id="setNowPlusOneBtn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-orange-500/15 hover:bg-orange-500/25 active:scale-95 text-orange-300 transition cursor-pointer">
+                +1 Dk Sonraya Ayarla
+              </button>
+            </div>
+
+            <div class="flex items-center justify-center gap-3 my-1">
+              <!-- Saat -->
+              <div class="flex flex-col items-center">
+                <button type="button" id="hourUp" aria-label="Saati Artır" class="w-12 py-1 rounded-xl hover:bg-slate-700/70 active:scale-90 text-slate-300 hover:text-white transition cursor-pointer">▲</button>
+                <input
+                  id="hourInput"
+                  type="number"
+                  min="0"
+                  max="23"
+                  value="08"
+                  aria-label="Saat"
+                  class="w-20 text-center text-3xl font-extrabold bg-slate-900 border border-slate-700 rounded-2xl py-2 text-white focus:outline-none focus:border-orange-400 tabular-nums"
+                />
+                <button type="button" id="hourDown" aria-label="Saati Azalt" class="w-12 py-1 rounded-xl hover:bg-slate-700/70 active:scale-90 text-slate-300 hover:text-white transition cursor-pointer">▼</button>
+              </div>
+
+              <span class="text-3xl font-bold text-slate-500 pb-1">:</span>
+
+              <!-- Dakika -->
+              <div class="flex flex-col items-center">
+                <button type="button" id="minUp" aria-label="Dakikayı Artır" class="w-12 py-1 rounded-xl hover:bg-slate-700/70 active:scale-90 text-slate-300 hover:text-white transition cursor-pointer">▲</button>
+                <input
+                  id="minInput"
+                  type="number"
+                  min="0"
+                  max="59"
+                  value="30"
+                  aria-label="Dakika"
+                  class="w-20 text-center text-3xl font-extrabold bg-slate-900 border border-slate-700 rounded-2xl py-2 text-white focus:outline-none focus:border-orange-400 tabular-nums"
+                />
+                <button type="button" id="minDown" aria-label="Dakikayı Azalt" class="w-12 py-1 rounded-xl hover:bg-slate-700/70 active:scale-90 text-slate-300 hover:text-white transition cursor-pointer">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Alarm Notu Kutusu -->
+          <div class="bg-slate-800/70 border border-orange-500/35 rounded-3xl p-3.5 mb-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <label for="alarmNoteInput" class="text-xs font-semibold uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
+                <span>🔊 Alarm Notu</span>
+              </label>
+              <button id="previewVoiceBtn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 border border-emerald-500/40 text-emerald-300 transition cursor-pointer">
+                🗣️ Notu Sesli Dinle
+              </button>
+            </div>
+
+            <textarea
+              id="alarmNoteInput"
+              rows="3"
+              placeholder="Alarm çaldığında sesli okunacak notunu yaz..."
+              class="w-full rounded-2xl bg-slate-900/90 border border-slate-700 p-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-orange-400 resize-none"
+            >İlaçlarını almayı unutma, çantanı ve anahtarlarını kontrol et.</textarea>
+
+            <!-- Hızlı Not Etiketleri -->
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" class="sample-note-btn text-[11px] px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-300 transition cursor-pointer" data-note="İlaçlarını almayı unutma, bir bardak su iç.">
+                💊 İlaçlarını almayı unutma
+              </button>
+              <button type="button" class="sample-note-btn text-[11px] px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-300 transition cursor-pointer" data-note="Bugün sabah toplantın var, bilgisayarını ve notlarını hazırla.">
+                💼 Bugün sabah toplantın var
+              </button>
+              <button type="button" class="sample-note-btn text-[11px] px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-700 active:scale-95 border border-slate-700 text-slate-300 transition cursor-pointer" data-note="Ders programını kontrol et, evden zamanında çık.">
+                📚 Ders programını kontrol et
+              </button>
+            </div>
+          </div>
+
+          <!-- Zil Sesi Bölümü: Redmi Mi (Remix) -->
+          <div class="bg-slate-800/70 border border-slate-700/70 rounded-3xl p-3.5 mb-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Zil Sesi</div>
+                <div class="text-sm font-bold text-orange-300 mt-0.5">🎵 Mi (Remix) — Redmi Klasik</div>
+              </div>
+              <button
+                id="previewRingtoneBtn"
+                type="button"
+                class="text-xs font-semibold px-3 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 active:scale-95 border border-orange-500/40 text-orange-300 transition cursor-pointer whitespace-nowrap"
+              >
+                ▶ Mi (Remix) Önizle
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alt Birincil Butonlar -->
+        <div class="space-y-2 pt-1">
+          <button
+            id="startAlarmBtn"
+            type="button"
+            class="w-full py-3.5 rounded-2xl bg-orange-500 hover:bg-orange-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm shadow-lg shadow-orange-500/25 transition cursor-pointer"
+          >
+            ⏰ Alarmı Kur
+          </button>
+
+          <button
+            id="quickTestBtn"
+            type="button"
+            class="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-orange-300 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <span>⚡ Hemen Test Et (5 Sn)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== 2. EKRAN: BEKLEME / ERTELEME ==================== -->
+      <div id="waitingScreen" class="hidden flex-1 flex flex-col justify-between p-6 text-center">
+        <div class="mt-3">
+          <span id="waitingBadge" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            Alarm Aktif
+          </span>
+
+          <div class="mt-7">
+            <p class="text-xs uppercase tracking-widest text-slate-400">Hedef Saat</p>
+            <div id="targetTimeDisplay" class="text-5xl font-extrabold text-white tracking-tight mt-1 tabular-nums">08:30</div>
+            <p id="countdownText" class="text-sm text-orange-400 font-semibold mt-2">Kalan süre hesaplanıyor...</p>
+          </div>
+
+          <!-- Sesli Okunacak Not Önizlemesi -->
+          <div class="mt-7 bg-slate-800/70 border border-slate-700 rounded-3xl p-4 text-left">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-orange-400 mb-1.5">
+              🗣️ Sesli Okunacak Not:
+            </div>
+            <p id="armedNotePreview" class="text-sm text-slate-200 leading-relaxed italic">
+              "..."
+            </p>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <button
+            id="triggerNowBtn"
+            type="button"
+            class="w-full py-3 rounded-2xl bg-orange-500/15 hover:bg-orange-500/25 active:scale-[0.98] border border-orange-500/40 text-orange-300 font-semibold text-xs transition cursor-pointer"
+          >
+            ⏩ Beklemeden Şimdi Çaldır
+          </button>
+
+          <button
+            id="cancelAlarmBtn"
+            type="button"
+            class="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-bold text-sm transition cursor-pointer"
+          >
+            İptal Et
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== 3. EKRAN: ÇALMA VE SESLİ NOT DÖNGÜSÜ ==================== -->
+      <div id="ringingScreen" class="hidden flex-1 flex flex-col justify-between p-5 bg-gradient-to-b from-slate-900 via-orange-950/35 to-slate-950 relative overflow-hidden">
+
+        <!-- Üst Durum ve Ses Ekolayzırı -->
+        <div class="flex flex-col items-center text-center mt-2 z-10">
+          <div id="loopStatusPill" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-500/20 border border-orange-400/40 text-orange-300 text-xs font-semibold">
+            <span id="loopStatusIcon">🔔</span>
+            <span id="loopStatusText">Mi (Remix) Çalıyor...</span>
+          </div>
+
+          <div class="flex items-end justify-center gap-1.5 h-7 mt-3">
+            <span class="wave-bar w-1.5 bg-orange-400 rounded-full"></span>
+            <span class="wave-bar w-1.5 bg-orange-400 rounded-full"></span>
+            <span class="wave-bar w-1.5 bg-orange-400 rounded-full"></span>
+            <span class="wave-bar w-1.5 bg-orange-400 rounded-full"></span>
+            <span class="wave-bar w-1.5 bg-orange-400 rounded-full"></span>
+          </div>
+
+          <div id="ringingTimeDisplay" class="text-5xl font-extrabold text-white tracking-tight mt-2 tabular-nums">
+            08:30
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Zil sesi ve sesli not kapatılana kadar döngüde</p>
+        </div>
+
+        <!-- Sesli Okunan Not Kartı -->
+        <div class="relative my-3 z-10">
+          <div class="absolute inset-0 bg-orange-500/15 rounded-3xl animate-ring-pulse pointer-events-none"></div>
+          <div id="ringingNoteCard" class="relative bg-slate-900/95 border-2 border-orange-400/60 rounded-3xl p-4 shadow-xl transition-colors">
+            <div class="flex items-center justify-between mb-1.5">
+              <span id="ringingNoteHeader" class="text-[11px] font-bold uppercase tracking-wider text-orange-400">
+                📝 Alarm Notun
+              </span>
+              <span id="loopCycleBadge" class="text-[11px] font-medium text-slate-400">1. Döngü</span>
+            </div>
+            <p id="ringingNoteText" class="text-base font-semibold text-white leading-snug max-h-28 overflow-y-auto">
+              Not buraya gelecek...
+            </p>
+            <div id="ttsEngineBadge" class="mt-2 text-[10px] text-slate-400"></div>
+          </div>
+        </div>
+
+        <!-- Kontroller: 5 Dk Ertele + Kaydırarak Kapat -->
+        <div class="space-y-3 z-10">
+          <button
+            id="snoozeBtn"
+            type="button"
+            class="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-600 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <span>💤 Ertele (5 Dk)</span>
+          </button>
+
+          <p class="text-[11px] text-center text-slate-300">
+            Veya yan <span class="text-orange-300 font-semibold">Ses + / Ses −</span> / <span class="text-rose-300 font-semibold">Güç</span> tuşuna basın
+          </p>
+
+          <!-- Alarmı Kapatmak İçin Kaydır Sürgüsü -->
+          <div
+            id="slideTrack"
+            class="relative w-full h-14 rounded-full bg-slate-950 border border-slate-700 p-1 flex items-center overflow-hidden shadow-inner"
+          >
+            <div id="slideFill" class="absolute left-0 top-0 bottom-0 w-0 bg-rose-500/30 rounded-full pointer-events-none"></div>
+
+            <div id="slideLabel" class="w-full text-center text-xs font-semibold tracking-wide text-slate-300 pointer-events-none pl-9">
+              Alarmı Kapatmak İçin Kaydır →
+            </div>
+
+            <div
+              id="slideThumb"
+              title="Kaydırın veya çift tıklayın"
+              class="absolute left-1 top-1 bottom-1 w-12 rounded-full bg-rose-500 hover:bg-rose-400 text-white flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing touch-none"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Sağ Fiziksel Tuş: Güç Tuşu (Power) -->
+    <div class="flex flex-col -ml-1 z-20">
+      <button
+        id="hwPowerBtn"
+        type="button"
+        title="Güç Tuşu (Çalarken 5 Dk Erteler)"
+        class="hw-side-btn group relative flex items-center justify-center w-9 sm:w-10 h-16 rounded-r-xl bg-slate-800 hover:bg-rose-950/70 active:scale-95 border border-l-0 border-slate-600 shadow-lg transition cursor-pointer"
+      >
+        <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v9m6.364-6.364a9 9 0 11-12.728 0"/>
+        </svg>
+        <span class="hidden sm:block absolute left-full ml-2 px-2 py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 whitespace-nowrap opacity-0 group-hover:opacity-100 transition pointer-events-none border border-slate-700">
+          Güç (5 Dk Ertele)
+        </span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Çift Katmanlı TTS Yedek Audio Oynatıcısı -->
+  <audio id="cloudTtsAudio" preload="none" class="hidden"></audio>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // --- Uygulama Durumu ---
+      const state = {
+        status: 'setup', // 'setup' | 'armed' | 'snoozed' | 'ringing'
+        targetTimestamp: null,
+        note: '',
+        loopActive: false,
+        loopCount: 0,
+        loopTimeoutId: null,
+        previewTimeoutId: null,
+        isPreviewingRingtone: false
+      };
+
+      // --- DOM Referansları ---
+      const statusClock = document.getElementById('statusClock');
+      const setupLiveDigitalClock = document.getElementById('setupLiveDigitalClock');
+
+      const setupScreen = document.getElementById('setupScreen');
+      const waitingScreen = document.getElementById('waitingScreen');
+      const ringingScreen = document.getElementById('ringingScreen');
+
+      const hourInput = document.getElementById('hourInput');
+      const minInput = document.getElementById('minInput');
+      const alarmNoteInput = document.getElementById('alarmNoteInput');
+      const previewRingtoneBtn = document.getElementById('previewRingtoneBtn');
+      const previewVoiceBtn = document.getElementById('previewVoiceBtn');
+
+      const waitingBadge = document.getElementById('waitingBadge');
+      const targetTimeDisplay = document.getElementById('targetTimeDisplay');
+      const countdownText = document.getElementById('countdownText');
+      const armedNotePreview = document.getElementById('armedNotePreview');
+
+      const loopStatusPill = document.getElementById('loopStatusPill');
+      const loopStatusIcon = document.getElementById('loopStatusIcon');
+      const loopStatusText = document.getElementById('loopStatusText');
+      const ringingTimeDisplay = document.getElementById('ringingTimeDisplay');
+      const ringingNoteCard = document.getElementById('ringingNoteCard');
+      const ringingNoteHeader = document.getElementById('ringingNoteHeader');
+      const loopCycleBadge = document.getElementById('loopCycleBadge');
+      const ringingNoteText = document.getElementById('ringingNoteText');
+      const ttsEngineBadge = document.getElementById('ttsEngineBadge');
+
+      const slideTrack = document.getElementById('slideTrack');
+      const slideThumb = document.getElementById('slideThumb');
+      const slideFill = document.getElementById('slideFill');
+      const slideLabel = document.getElementById('slideLabel');
+
+      const toastBox = document.getElementById('toastBox');
+      const toastContent = document.getElementById('toastContent');
+      const sideButtons = document.querySelectorAll('.hw-side-btn');
+      const cloudTtsAudio = document.getElementById('cloudTtsAudio');
+
+      // --- Yardımcı Fonksiyonlar ---
+      function pad2(num) {
+        return String(num).padStart(2, '0');
+      }
+
+      function formatTimeHM(dateObj) {
+        return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}`;
+      }
+
+      function formatTimeHMS(dateObj) {
+        return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}:${pad2(dateObj.getSeconds())}`;
+      }
+
+      let toastTimer = null;
+      function showToast(message) {
+        toastContent.textContent = message;
+        toastBox.classList.remove('opacity-0', '-translate-y-2');
+        toastBox.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastBox.classList.remove('opacity-100', 'translate-y-0');
+          toastBox.classList.add('opacity-0', '-translate-y-2');
+        }, 2800);
+      }
+
+      function updateHardwareButtonHighlight(isRinging) {
+        sideButtons.forEach(btn => {
+          if (isRinging) {
+            btn.classList.add('ring-2', 'ring-orange-400', 'bg-orange-500/20', 'border-orange-400');
+            btn.classList.remove('bg-slate-800', 'border-slate-600');
+          } else {
+            btn.classList.remove('ring-2', 'ring-orange-400', 'bg-orange-500/20', 'border-orange-400');
+            btn.classList.add('bg-slate-800', 'border-slate-600');
+          }
+        });
+      }
+
+      function switchScreen(screenName) {
+        setupScreen.classList.add('hidden');
+        waitingScreen.classList.add('hidden');
+        ringingScreen.classList.add('hidden');
+
+        if (screenName === 'setup') {
+          setupScreen.classList.remove('hidden');
+          updateHardwareButtonHighlight(false);
+        } else if (screenName === 'waiting') {
+          waitingScreen.classList.remove('hidden');
+          updateHardwareButtonHighlight(false);
+        } else if (screenName === 'ringing') {
+          ringingScreen.classList.remove('hidden');
+          updateHardwareButtonHighlight(true);
+        }
+      }
+
+      // --- Saat Seçici Kontrolleri ---
+      function clampInputs() {
+        let h = parseInt(hourInput.value, 10);
+        let m = parseInt(minInput.value, 10);
+        if (isNaN(h) || h < 0) h = 0;
+        if (h > 23) h = 23;
+        if (isNaN(m) || m < 0) m = 0;
+        if (m > 59) m = 59;
+        hourInput.value = pad2(h);
+        minInput.value = pad2(m);
+      }
+
+      function setDefaultPlusOneMinute() {
+        const next = new Date(Date.now() + 60 * 1000);
+        hourInput.value = pad2(next.getHours());
+        minInput.value = pad2(next.getMinutes());
+      }
+
+      setDefaultPlusOneMinute();
+
+      document.getElementById('hourUp').addEventListener('click', () => {
+        clampInputs();
+        hourInput.value = pad2((parseInt(hourInput.value, 10) + 1) % 24);
+      });
+
+      document.getElementById('hourDown').addEventListener('click', () => {
+        clampInputs();
+        hourInput.value = pad2((parseInt(hourInput.value, 10) + 23) % 24);
+      });
+
+      document.getElementById('minUp').addEventListener('click', () => {
+        clampInputs();
+        minInput.value = pad2((parseInt(minInput.value, 10) + 1) % 60);
+      });
+
+      document.getElementById('minDown').addEventListener('click', () => {
+        clampInputs();
+        minInput.value = pad2((parseInt(minInput.value, 10) + 59) % 60);
+      });
+
+      hourInput.addEventListener('blur', clampInputs);
+      minInput.addEventListener('blur', clampInputs);
+
+      document.getElementById('setNowPlusOneBtn').addEventListener('click', () => {
+        setDefaultPlusOneMinute();
+        showToast(`Saat ${hourInput.value}:${minInput.value} olarak ayarlandı.`);
+      });
+
+      document.querySelectorAll('.sample-note-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          alarmNoteInput.value = btn.getAttribute('data-note') || '';
+          showToast('Hazır not seçildi.');
+        });
+      });
+
+      // --- Web Audio API: Orijinal Redmi "Mi (Remix)" Sentezleyici ---
+      let audioCtx = null;
+      let masterCompressor = null;
+      let masterGainNode = null;
+      let delayNode = null;
+      let delayFeedback = null;
+      let delayWetGain = null;
+      let activeNodes = [];
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+
+            masterCompressor = audioCtx.createDynamicsCompressor();
+            masterCompressor.threshold.setValueAtTime(-5, audioCtx.currentTime);
+            masterCompressor.knee.setValueAtTime(12, audioCtx.currentTime);
+            masterCompressor.ratio.setValueAtTime(10, audioCtx.currentTime);
+            masterCompressor.attack.setValueAtTime(0.002, audioCtx.currentTime);
+            masterCompressor.release.setValueAtTime(0.14, audioCtx.currentTime);
+
+            masterGainNode = audioCtx.createGain();
+            masterGainNode.gain.setValueAtTime(1.15, audioCtx.currentTime);
+
+            // Redmi Mi (Remix) karakteristik parlak yankı / stereo delay efekti
+            delayNode = audioCtx.createDelay(1.0);
+            delayNode.delayTime.setValueAtTime(0.21, audioCtx.currentTime);
+
+            delayFeedback = audioCtx.createGain();
+            delayFeedback.gain.setValueAtTime(0.26, audioCtx.currentTime);
+
+            delayWetGain = audioCtx.createGain();
+            delayWetGain.gain.setValueAtTime(0.32, audioCtx.currentTime);
+
+            delayNode.connect(delayFeedback);
+            delayFeedback.connect(delayNode);
+            delayNode.connect(delayWetGain);
+            delayWetGain.connect(masterCompressor);
+
+            masterCompressor.connect(masterGainNode);
+            masterGainNode.connect(audioCtx.destination);
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function stopActiveAudioNodes() {
+        activeNodes.forEach(node => {
+          try {
+            if (typeof node.stop === 'function') node.stop();
+            node.disconnect();
+          } catch (_) {}
+        });
+        activeNodes = [];
+      }
+
+      function unlockAllAudioEngines() {
+        ensureAudioContext();
+
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const silentUtterance = new SpeechSynthesisUtterance(' ');
+            silentUtterance.volume = 0;
+            silentUtterance.rate = 1;
+            window.speechSynthesis.speak(silentUtterance);
+          } catch (_) {}
+        }
+
+        try {
+          cloudTtsAudio.pause();
+          cloudTtsAudio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+          const p = cloudTtsAudio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      // Klasik Redmi "Mi (Remix)" Melodisi (~4.5 saniye)
+      // Nota dizisi:
+      // 1. Cümle: E5 - E5 - G5 - A5 - B5 - A5 - G5 - E5
+      // 2. Cümle: D5 - E5 - G5 - E5 - D5 - B4
+      // 3. Cümle: E5 - G5 - A5 - B5 - D6 - B5 - A5 - G5 - E5
+      function playRedmiMiRemixPhrase() {
+        ensureAudioContext();
+        stopActiveAudioNodes();
+        if (!audioCtx || !masterCompressor) return;
+
+        const now = audioCtx.currentTime;
+
+        const notes = [
+          // 1. Cümle: E5 - E5 - G5 - A5 - B5 - A5 - G5 - E5
+          { freq: 659.25, t: 0.00, dur: 0.14, vel: 0.95 }, // E5
+          { freq: 659.25, t: 0.17, dur: 0.14, vel: 0.90 }, // E5
+          { freq: 783.99, t: 0.34, dur: 0.16, vel: 0.95 }, // G5
+          { freq: 880.00, t: 0.53, dur: 0.16, vel: 0.95 }, // A5
+          { freq: 987.77, t: 0.72, dur: 0.22, vel: 1.00 }, // B5
+          { freq: 880.00, t: 0.98, dur: 0.15, vel: 0.92 }, // A5
+          { freq: 783.99, t: 1.16, dur: 0.15, vel: 0.92 }, // G5
+          { freq: 659.25, t: 1.34, dur: 0.24, vel: 0.96 }, // E5
+
+          // 2. Cümle: D5 - E5 - G5 - E5 - D5 - B4
+          { freq: 587.33, t: 1.66, dur: 0.15, vel: 0.92 }, // D5
+          { freq: 659.25, t: 1.84, dur: 0.15, vel: 0.94 }, // E5
+          { freq: 783.99, t: 2.02, dur: 0.18, vel: 0.96 }, // G5
+          { freq: 659.25, t: 2.24, dur: 0.15, vel: 0.92 }, // E5
+          { freq: 587.33, t: 2.42, dur: 0.15, vel: 0.90 }, // D5
+          { freq: 493.88, t: 2.60, dur: 0.25, vel: 0.94 }, // B4
+
+          // 3. Cümle: E5 - G5 - A5 - B5 - D6 - B5 - A5 - G5 - E5
+          { freq: 659.25, t: 2.92, dur: 0.13, vel: 0.94 }, // E5
+          { freq: 783.99, t: 3.07, dur: 0.13, vel: 0.95 }, // G5
+          { freq: 880.00, t: 3.22, dur: 0.14, vel: 0.96 }, // A5
+          { freq: 987.77, t: 3.38, dur: 0.15, vel: 0.98 }, // B5
+          { freq: 1174.66, t: 3.55, dur: 0.22, vel: 1.00 }, // D6
+          { freq: 987.77, t: 3.80, dur: 0.13, vel: 0.95 }, // B5
+          { freq: 880.00, t: 3.95, dur: 0.13, vel: 0.94 }, // A5
+          { freq: 783.99, t: 4.10, dur: 0.14, vel: 0.95 }, // G5
+          { freq: 659.25, t: 4.26, dur: 0.24, vel: 1.00 }  // E5
+        ];
+
+        // Elektronik bas vuruşları (Mi minör / Re / Si yürüyüşü)
+        const bassPulses = [
+          { freq: 164.81, t: 0.00, dur: 0.24 }, // E3
+          { freq: 164.81, t: 0.34, dur: 0.22 }, // E3
+          { freq: 196.00, t: 0.72, dur: 0.26 }, // G3
+          { freq: 164.81, t: 1.34, dur: 0.24 }, // E3
+          { freq: 146.83, t: 1.66, dur: 0.24 }, // D3
+          { freq: 196.00, t: 2.02, dur: 0.24 }, // G3
+          { freq: 123.47, t: 2.60, dur: 0.26 }, // B2
+          { freq: 164.81, t: 2.92, dur: 0.22 }, // E3
+          { freq: 220.00, t: 3.22, dur: 0.22 }, // A3
+          { freq: 246.94, t: 3.55, dur: 0.26 }, // B3
+          { freq: 164.81, t: 4.26, dur: 0.26 }  // E3
+        ];
+
+        // Parlak Marimba / Synth Lead ses sentezi
+        notes.forEach(n => {
+          const start = now + n.t;
+          const end = start + n.dur + 0.09;
+
+          const mainOsc = audioCtx.createOscillator();
+          const bellHarmonic = audioCtx.createOscillator();
+          const subHarmonic = audioCtx.createOscillator();
+
+          const envGain = audioCtx.createGain();
+          const bellGain = audioCtx.createGain();
+          const subGain = audioCtx.createGain();
+
+          // Marimba benzeri parlak gövde + üst armonik
+          mainOsc.type = 'triangle';
+          mainOsc.frequency.setValueAtTime(n.freq, start);
+
+          bellHarmonic.type = 'sine';
+          bellHarmonic.frequency.setValueAtTime(n.freq * 2, start);
+
+          subHarmonic.type = 'sine';
+          subHarmonic.frequency.setValueAtTime(n.freq * 0.5, start);
+
+          envGain.gain.setValueAtTime(0.001, start);
+          envGain.gain.linearRampToValueAtTime(n.vel * 0.85, start + 0.008);
+          envGain.gain.exponentialRampToValueAtTime(0.001, end);
+
+          bellGain.gain.setValueAtTime(0.001, start);
+          bellGain.gain.linearRampToValueAtTime(n.vel * 0.38, start + 0.005);
+          bellGain.gain.exponentialRampToValueAtTime(0.001, start + n.dur * 0.65 + 0.03);
+
+          subGain.gain.setValueAtTime(0.001, start);
+          subGain.gain.linearRampToValueAtTime(n.vel * 0.28, start + 0.01);
+          subGain.gain.exponentialRampToValueAtTime(0.001, end);
+
+          mainOsc.connect(envGain);
+          bellHarmonic.connect(bellGain);
+          subHarmonic.connect(subGain);
+
+          envGain.connect(masterCompressor);
+          bellGain.connect(masterCompressor);
+          subGain.connect(masterCompressor);
+
+          // Yankı kanalına gönder
+          if (delayNode) {
+            envGain.connect(delayNode);
+          }
+
+          mainOsc.start(start);
+          bellHarmonic.start(start);
+          subHarmonic.start(start);
+
+          mainOsc.stop(end + 0.02);
+          bellHarmonic.stop(end + 0.02);
+          subHarmonic.stop(end + 0.02);
+
+          activeNodes.push(mainOsc, bellHarmonic, subHarmonic);
+        });
+
+        // Elektronik Bass Pulse
+        bassPulses.forEach(b => {
+          const start = now + b.t;
+          const end = start + b.dur + 0.04;
+
+          const bassOsc = audioCtx.createOscillator();
+          const bassGain = audioCtx.createGain();
+
+          bassOsc.type = 'sine';
+          bassOsc.frequency.setValueAtTime(b.freq * 1.35, start);
+          bassOsc.frequency.exponentialRampToValueAtTime(b.freq, start + 0.045);
+
+          bassGain.gain.setValueAtTime(0.001, start);
+          bassGain.gain.linearRampToValueAtTime(0.82, start + 0.012);
+          bassGain.gain.exponentialRampToValueAtTime(0.001, end);
+
+          bassOsc.connect(bassGain);
+          bassGain.connect(masterCompressor);
+
+          bassOsc.start(start);
+          bassOsc.stop(end + 0.02);
+
+          activeNodes.push(bassOsc);
+        });
+      }
+
+      // Zil Sesi Önizleme Aç/Kapat
+      function stopRingtonePreview() {
+        state.isPreviewingRingtone = false;
+        clearTimeout(state.previewTimeoutId);
+        stopActiveAudioNodes();
+        previewRingtoneBtn.textContent = '▶ Mi (Remix) Önizle';
+        previewRingtoneBtn.classList.remove('bg-rose-500/20', 'border-rose-500/40', 'text-rose-300');
+        previewRingtoneBtn.classList.add('bg-orange-500/20', 'border-orange-500/40', 'text-orange-300');
+      }
+
+      previewRingtoneBtn.addEventListener('click', () => {
+        if (state.isPreviewingRingtone) {
+          stopRingtonePreview();
+          showToast('Mi (Remix) durduruldu.');
+          return;
+        }
+
+        unlockAllAudioEngines();
+        stopAllSpeech();
+        state.isPreviewingRingtone = true;
+        previewRingtoneBtn.textContent = '⏹ Durdur';
+        previewRingtoneBtn.classList.remove('bg-orange-500/20', 'border-orange-500/40', 'text-orange-300');
+        previewRingtoneBtn.classList.add('bg-rose-500/20', 'border-rose-500/40', 'text-rose-300');
+
+        showToast('🎵 Redmi Mi (Remix) çalınıyor...');
+        playRedmiMiRemixPhrase();
+
+        state.previewTimeoutId = setTimeout(() => {
+          stopRingtonePreview();
+        }, 4550);
+      });
+
+      // --- Çok Katmanlı Türkçe Sesli Okuma (TTS) Motoru ---
+      let cachedVoices = [];
+      let activeSpeechSessionId = 0;
+
+      function refreshVoices() {
+        if ('speechSynthesis' in window) {
+          cachedVoices = window.speechSynthesis.getVoices() || [];
+        }
+      }
+      if ('speechSynthesis' in window) {
+        refreshVoices();
+        window.speechSynthesis.onvoiceschanged = refreshVoices;
+      }
+
+      function splitTextIntoChunks(text, maxLen = 175) {
+        const clean = text.replace(/\s+/g, ' ').trim();
+        if (clean.length <= maxLen) return [clean];
+
+        const sentences = clean.split(/(?<=[.!?])\s+/);
+        const chunks = [];
+        let current = '';
+
+        for (const sentence of sentences) {
+          if ((current + ' ' + sentence).trim().length <= maxLen) {
+            current = (current + ' ' + sentence).trim();
+          } else {
+            if (current) chunks.push(current);
+            if (sentence.length <= maxLen) {
+              current = sentence;
+            } else {
+              const words = sentence.split(' ');
+              let part = '';
+              for (const w of words) {
+                if ((part + ' ' + w).trim().length <= maxLen) {
+                  part = (part + ' ' + w).trim();
+                } else {
+                  if (part) chunks.push(part);
+                  part = w;
+                }
+              }
+              current = part;
+            }
+          }
+        }
+        if (current) chunks.push(current);
+        return chunks.length ? chunks : [clean.slice(0, maxLen)];
+      }
+
+      function stopAllSpeech() {
+        activeSpeechSessionId += 1;
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch (_) {}
+        }
+        try {
+          cloudTtsAudio.pause();
+          cloudTtsAudio.removeAttribute('src');
+          cloudTtsAudio.load();
+        } catch (_) {}
+      }
+
+      // Katman 3: Ağ veya TTS engellenirse çevrimdışı Web Audio uyarı tonu (asla takılmaz)
+      function playOfflineVoiceChimeCue(onComplete) {
+        ensureAudioContext();
+        ttsEngineBadge.textContent = 'Ses Motoru: Çevrimdışı Sesli Uyarı Sinyali';
+        if (!audioCtx || !masterCompressor) {
+          setTimeout(() => { if (onComplete) onComplete(); }, 1800);
+          return;
+        }
+        const now = audioCtx.currentTime;
+        const cueNotes = [523.25, 659.25, 783.99, 659.25, 783.99, 1046.50];
+        cueNotes.forEach((freq, idx) => {
+          const st = now + idx * 0.24;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, st);
+          gain.gain.setValueAtTime(0.001, st);
+          gain.gain.linearRampToValueAtTime(0.55, st + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, st + 0.21);
+          osc.connect(gain);
+          gain.connect(masterCompressor);
+          osc.start(st);
+          osc.stop(st + 0.22);
+          activeNodes.push(osc);
+        });
+        setTimeout(() => {
+          if (onComplete) onComplete();
+        }, 1700);
+      }
+
+      // Katman 2: HTML5 Audio ile Google Translate Türkçe TTS
+      function playCloudAudioFallback(text, sessionId, onComplete) {
+        if (sessionId !== activeSpeechSessionId) return;
+        ttsEngineBadge.textContent = 'Ses Motoru: Türkçe Ses Akışı (Aktif)';
+
+        const chunks = splitTextIntoChunks(text, 175);
+        let idx = 0;
+        let anyChunkPlayed = false;
+
+        function playNextChunk() {
+          if (sessionId !== activeSpeechSessionId) return;
+          if (idx >= chunks.length) {
+            if (!anyChunkPlayed) {
+              playOfflineVoiceChimeCue(onComplete);
+            } else if (onComplete) {
+              onComplete();
+            }
+            return;
+          }
+
+          const chunkText = chunks[idx];
+          idx += 1;
+
+          const encoded = encodeURIComponent(chunkText);
+          const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=tr&q=${encoded}`;
+
+          let chunkSettled = false;
+          let chunkTimeout = null;
+
+          const finishChunk = (succeeded) => {
+            if (chunkSettled) return;
+            chunkSettled = true;
+            clearTimeout(chunkTimeout);
+            if (succeeded) anyChunkPlayed = true;
+            playNextChunk();
+          };
+
+          cloudTtsAudio.onplaying = () => {
+            anyChunkPlayed = true;
+          };
+          cloudTtsAudio.onended = () => finishChunk(true);
+          cloudTtsAudio.onerror = () => finishChunk(false);
+          cloudTtsAudio.src = url;
+          cloudTtsAudio.volume = 1.0;
+
+          const p = cloudTtsAudio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              finishChunk(false);
+            });
+          }
+
+          const maxWait = Math.max(2500, chunkText.length * 105 + 1500);
+          chunkTimeout = setTimeout(() => finishChunk(anyChunkPlayed), maxWait);
+        }
+
+        playNextChunk();
+      }
+
+      // Katman 1 (Web Speech API tr-TR) + Katman 2 (Cloud TTS) + Katman 3 (Offline Cue)
+      function speakTurkishNoteMultiLayer(text, onComplete) {
+        stopAllSpeech();
+        const sessionId = activeSpeechSessionId;
+        const spokenText = (text && text.trim()) ? text.trim() : 'Alarm zamanı geldi, uyanma vakti!';
+
+        if (!('speechSynthesis' in window)) {
+          playCloudAudioFallback(spokenText, sessionId, onComplete);
+          return;
+        }
+
+        try {
+          window.speechSynthesis.cancel();
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+
+          const utterance = new SpeechSynthesisUtterance(spokenText);
+          utterance.lang = 'tr-TR';
+          utterance.volume = 1.0;
+          utterance.rate = 0.96;
+          utterance.pitch = 1.0;
+
+          refreshVoices();
+          const trVoice = cachedVoices.find(
+            v => v.lang && (v.lang.toLowerCase() === 'tr-tr' || v.lang.toLowerCase().startsWith('tr'))
+          );
+          if (trVoice) {
+            utterance.voice = trVoice;
+          }
+
+          let started = false;
+          let completed = false;
+          let startWatchdog = null;
+          let endWatchdog = null;
+          let resumeInterval = null;
+
+          const cleanupTimers = () => {
+            clearTimeout(startWatchdog);
+            clearTimeout(endWatchdog);
+            clearInterval(resumeInterval);
+          };
+
+          const triggerFallback = () => {
+            if (completed || sessionId !== activeSpeechSessionId) return;
+            completed = true;
+            cleanupTimers();
+            try {
+              window.speechSynthesis.cancel();
+            } catch (_) {}
+            playCloudAudioFallback(spokenText, sessionId, onComplete);
+          };
+
+          const finishSuccess = () => {
+            if (completed || sessionId !== activeSpeechSessionId) return;
+            completed = true;
+            cleanupTimers();
+            if (onComplete) onComplete();
+          };
+
+          utterance.onstart = () => {
+            if (sessionId !== activeSpeechSessionId) return;
+            started = true;
+            clearTimeout(startWatchdog);
+            ttsEngineBadge.textContent = 'Ses Motoru: Tarayıcı Türkçe Sesi Aktif';
+
+            const estimatedMs = Math.max(3000, spokenText.length * 105 + 1500);
+            endWatchdog = setTimeout(finishSuccess, estimatedMs);
+          };
+
+          utterance.onend = () => finishSuccess();
+          utterance.onerror = () => triggerFallback();
+
+          window.__activeUtterance = utterance;
+          window.speechSynthesis.speak(utterance);
+          window.speechSynthesis.resume();
+
+          resumeInterval = setInterval(() => {
+            if (sessionId !== activeSpeechSessionId || completed) {
+              clearInterval(resumeInterval);
+              return;
+            }
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          }, 500);
+
+          // 600ms içinde tarayıcı TTS başlamazsa anında Katman 2'ye geç
+          startWatchdog = setTimeout(() => {
+            if (!started) {
+              triggerFallback();
+            }
+          }, 600);
+        } catch (_) {
+          playCloudAudioFallback(spokenText, sessionId, onComplete);
+        }
+      }
+
+      // Kurulum Ekranı "Notu Sesli Dinle" Butonu
+      previewVoiceBtn.addEventListener('click', () => {
+        stopRingtonePreview();
+        ensureAudioContext();
+        const noteText = alarmNoteInput.value.trim() || 'Alarm zamanı geldi, uyanma vakti!';
+        showToast('🗣️ Not sesli okunuyor...');
+        speakTurkishNoteMultiLayer(noteText, () => {
+          showToast('✅ Sesli okuma tamamlandı.');
+        });
+      });
+
+      // --- Tüm Ses ve Konuşmayı Durdur ---
+      function stopAllAudioAndSpeech() {
+        state.loopActive = false;
+        clearTimeout(state.loopTimeoutId);
+        state.loopTimeoutId = null;
+        stopRingtonePreview();
+        stopActiveAudioNodes();
+        stopAllSpeech();
+      }
+
+      // --- Alarm Çalma Döngüsü: Adım A (Redmi Mi Remix) -> Adım B (Sesli Not) -> Adım C (Tekrar) ---
+      function runAlarmCycle() {
+        if (!state.loopActive || state.status !== 'ringing') return;
+
+        state.loopCount += 1;
+        loopCycleBadge.textContent = `${state.loopCount}. Döngü`;
+
+        // Adım A: Redmi Mi (Remix) (~4.5 sn)
+        loopStatusIcon.textContent = '🔔';
+        loopStatusText.textContent = 'Mi (Remix) Çalıyor...';
+        loopStatusPill.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-500/20 border border-orange-400/40 text-orange-300 text-xs font-semibold';
+
+        ringingNoteHeader.textContent = '📝 Alarm Notun';
+        ringingNoteCard.classList.remove('border-emerald-400', 'bg-emerald-950/30');
+        ringingNoteCard.classList.add('border-orange-400/60', 'bg-slate-900/95');
+        ttsEngineBadge.textContent = '';
+
+        playRedmiMiRemixPhrase();
+
+        // Adım B: Zil sesini bitirip notu sesli oku
+        state.loopTimeoutId = setTimeout(() => {
+          if (!state.loopActive || state.status !== 'ringing') return;
+
+          stopActiveAudioNodes();
+
+          loopStatusIcon.textContent = '🗣️';
+          loopStatusText.textContent = 'Not Sesli Okunuyor...';
+          loopStatusPill.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 text-xs font-semibold';
+
+          ringingNoteHeader.textContent = '🔊 Şu An Sesli Okunuyor';
+          ringingNoteCard.classList.remove('border-orange-400/60', 'bg-slate-900/95');
+          ringingNoteCard.classList.add('border-emerald-400', 'bg-emerald-950/30');
+
+          const noteToSpeak = state.note || 'Alarm zamanı geldi, uyanma vakti!';
+
+          speakTurkishNoteMultiLayer(noteToSpeak, () => {
+            if (!state.loopActive || state.status !== 'ringing') return;
+
+            // Adım C: 0.9 saniye sonra döngüyü başa sar
+            loopStatusIcon.textContent = '⏳';
+            loopStatusText.textContent = 'Döngü tekrarlanıyor...';
+            state.loopTimeoutId = setTimeout(() => {
+              runAlarmCycle();
+            }, 900);
+          });
+        }, 4550);
+      }
+
+      function triggerAlarmRinging() {
+        if (state.status === 'ringing') return;
+        stopRingtonePreview();
+        ensureAudioContext();
+
+        state.status = 'ringing';
+        state.loopActive = true;
+        state.loopCount = 0;
+
+        ringingTimeDisplay.textContent = formatTimeHM(new Date());
+        ringingNoteText.textContent = state.note || 'Alarm zamanı geldi, uyanma vakti!';
+        resetSlideThumb();
+
+        switchScreen('ringing');
+        runAlarmCycle();
+      }
+
+      // --- 5 Dakika Erteleme & Kapatma ---
+      function snoozeAlarm(sourceLabel = 'Erteleme') {
+        if (state.status !== 'ringing') {
+          showToast('Şu an çalan bir alarm yok.');
+          return;
+        }
+
+        stopAllAudioAndSpeech();
+
+        const fiveMinutesMs = 5 * 60 * 1000;
+        state.targetTimestamp = Date.now() + fiveMinutesMs;
+        state.status = 'snoozed';
+
+        const nextTime = new Date(state.targetTimestamp);
+        targetTimeDisplay.textContent = formatTimeHM(nextTime);
+        waitingBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-orange-400 animate-ping"></span> 5 Dakika Ertelendi`;
+        waitingBadge.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/30 text-orange-300 text-xs font-semibold';
+
+        switchScreen('waiting');
+        updateClocksAndCountdown();
+        showToast(`💤 ${sourceLabel}: 5 dakika ertelendi (${formatTimeHM(nextTime)})`);
+      }
+
+      function dismissAlarm() {
+        stopAllAudioAndSpeech();
+        state.status = 'setup';
+        state.targetTimestamp = null;
+        resetSlideThumb();
+        switchScreen('setup');
+        showToast('✅ Alarm kapatıldı.');
+      }
+
+      // --- Kurulum ve Bekleme Ekranı Butonları ---
+      document.getElementById('startAlarmBtn').addEventListener('click', () => {
+        unlockAllAudioEngines();
+        stopRingtonePreview();
+        clampInputs();
+
+        const h = parseInt(hourInput.value, 10);
+        const m = parseInt(minInput.value, 10);
+        const now = new Date();
+        const target = new Date();
+        target.setHours(h, m, 0, 0);
+
+        if (target.getTime() <= now.getTime()) {
+          target.setDate(target.getDate() + 1);
+        }
+
+        state.targetTimestamp = target.getTime();
+        state.note = alarmNoteInput.value.trim() || 'Alarm zamanı geldi, uyanma vakti!';
+        state.status = 'armed';
+
+        targetTimeDisplay.textContent = `${pad2(h)}:${pad2(m)}`;
+        armedNotePreview.textContent = `"${state.note}"`;
+        waitingBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Alarm Aktif`;
+        waitingBadge.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold';
+
+        switchScreen('waiting');
+        updateClocksAndCountdown();
+        showToast(`⏰ Alarm ${pad2(h)}:${pad2(m)} için kuruldu.`);
+      });
+
+      document.getElementById('quickTestBtn').addEventListener('click', () => {
+        unlockAllAudioEngines();
+        stopRingtonePreview();
+
+        state.note = alarmNoteInput.value.trim() || 'Alarm zamanı geldi, uyanma vakti!';
+        state.targetTimestamp = Date.now() + 5000;
+        state.status = 'armed';
+
+        targetTimeDisplay.textContent = formatTimeHM(new Date(state.targetTimestamp));
+        armedNotePreview.textContent = `"${state.note}"`;
+        waitingBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-orange-400 animate-ping"></span> Hızlı Test (5 Sn)`;
+        waitingBadge.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/30 text-orange-300 text-xs font-semibold';
+
+        switchScreen('waiting');
+        updateClocksAndCountdown();
+        showToast('⚡ Test alarmı 5 saniye sonra çalacak!');
+      });
+
+      document.getElementById('triggerNowBtn').addEventListener('click', () => {
+        unlockAllAudioEngines();
+        triggerAlarmRinging();
+      });
+
+      document.getElementById('cancelAlarmBtn').addEventListener('click', () => {
+        stopAllAudioAndSpeech();
+        state.status = 'setup';
+        state.targetTimestamp = null;
+        switchScreen('setup');
+        showToast('Alarm iptal edildi.');
+      });
+
+      // --- Erteleme Tetikleyicileri ---
+      document.getElementById('snoozeBtn').addEventListener('click', () => {
+        snoozeAlarm('Ertele Butonu');
+      });
+
+      document.getElementById('hwVolUp').addEventListener('click', () => {
+        snoozeAlarm('Ses + Tuşu');
+      });
+
+      document.getElementById('hwVolDown').addEventListener('click', () => {
+        snoozeAlarm('Ses − Tuşu');
+      });
+
+      document.getElementById('hwPowerBtn').addEventListener('click', () => {
+        snoozeAlarm('Güç Tuşu');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (state.status !== 'ringing') return;
+        if (e.key === 'ArrowUp' || e.key === '+') {
+          e.preventDefault();
+          snoozeAlarm('Ses + Tuşu');
+        } else if (e.key === 'ArrowDown' || e.key === '-') {
+          e.preventDefault();
+          snoozeAlarm('Ses − Tuşu');
+        } else if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          snoozeAlarm('Güç Tuşu');
+        }
+      });
+
+      // --- Kaydırarak Kapatma Sürgüsü (Fare + Dokunmatik + Çift Tıklama Yedeği) ---
+      let isDraggingSlide = false;
+      let slideStartX = 0;
+      let currentSlideX = 0;
+
+      function getMaxSlideDistance() {
+        return Math.max(0, slideTrack.clientWidth - slideThumb.clientWidth - 8);
+      }
+
+      function resetSlideThumb() {
+        isDraggingSlide = false;
+        currentSlideX = 0;
+        slideThumb.style.transition = 'transform 0.25s ease';
+        slideFill.style.transition = 'width 0.25s ease';
+        slideThumb.style.transform = 'translateX(0px)';
+        slideFill.style.width = '0px';
+        slideLabel.style.opacity = '1';
+      }
+
+      function startSlideDrag(clientX) {
+        if (state.status !== 'ringing') return;
+        isDraggingSlide = true;
+        slideStartX = clientX - currentSlideX;
+        slideThumb.style.transition = 'none';
+        slideFill.style.transition = 'none';
+      }
+
+      function moveSlideDrag(clientX) {
+        if (!isDraggingSlide) return;
+        const maxDist = getMaxSlideDistance();
+        let delta = clientX - slideStartX;
+        if (delta < 0) delta = 0;
+        if (delta > maxDist) delta = maxDist;
+        currentSlideX = delta;
+
+        slideThumb.style.transform = `translateX(${delta}px)`;
+        slideFill.style.width = `${delta + slideThumb.clientWidth}px`;
+        slideLabel.style.opacity = String(Math.max(0.15, 1 - delta / (maxDist * 0.75 || 1)));
+      }
+
+      function endSlideDrag() {
+        if (!isDraggingSlide) return;
+        isDraggingSlide = false;
+        const maxDist = getMaxSlideDistance();
+        const progress = maxDist > 0 ? currentSlideX / maxDist : 0;
+
+        if (progress >= 0.78) {
+          slideThumb.style.transform = `translateX(${maxDist}px)`;
+          dismissAlarm();
+        } else {
+          resetSlideThumb();
+        }
+      }
+
+      slideThumb.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        startSlideDrag(e.clientX);
+      });
+      window.addEventListener('mousemove', (e) => moveSlideDrag(e.clientX));
+      window.addEventListener('mouseup', endSlideDrag);
+
+      slideThumb.addEventListener('dblclick', () => {
+        if (state.status === 'ringing') {
+          dismissAlarm();
+        }
+      });
+
+      slideThumb.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          startSlideDrag(e.touches[0].clientX);
+        }
+      }, { passive: true });
+      window.addEventListener('touchmove', (e) => {
+        if (isDraggingSlide && e.touches.length > 0) {
+          moveSlideDrag(e.touches[0].clientX);
+        }
+      }, { passive: true });
+      window.addEventListener('touchend', endSlideDrag);
+
+      // --- Canlı Saat ve Geri Sayım ---
+      function updateClocksAndCountdown() {
+        const now = new Date();
+        statusClock.textContent = formatTimeHM(now);
+        setupLiveDigitalClock.textContent = formatTimeHMS(now);
+
+        if (state.status === 'ringing') {
+          ringingTimeDisplay.textContent = formatTimeHM(now);
+        }
+
+        if ((state.status === 'armed' || state.status === 'snoozed') && state.targetTimestamp) {
+          const diffMs = state.targetTimestamp - now.getTime();
+          if (diffMs <= 0) {
+            triggerAlarmRinging();
+          } else {
+            const totalSeconds = Math.ceil(diffMs / 1000);
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+
+            if (hrs > 0) {
+              countdownText.textContent = `Kalan süre: ${hrs} sa ${mins} dk ${secs} sn`;
+            } else if (mins > 0) {
+              countdownText.textContent = `Kalan süre: ${mins} dk ${secs} sn`;
+            } else {
+              countdownText.textContent = `Kalan süre: ${secs} saniye`;
+            }
+          }
+        }
+      }
+
+      updateClocksAndCountdown();
+      setInterval(updateClocksAndCountdown, 250);
+    });
+  </script>
+</body>
+</html>
